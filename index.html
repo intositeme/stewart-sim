@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stewart Platform Simulator</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f8f7f4;--bg2:#f0ede8;--bg3:#e4e0d8;
+  --surface:#fff;--border:rgba(0,0,0,0.12);--border2:rgba(0,0,0,0.22);
+  --text:#1a1a18;--text2:#5a5a56;--text3:#9a9a94;
+  --blue:#185FA5;--blue-l:#378ADD;--blue-bg:rgba(53,138,221,0.13);
+  --green:#0F6E56;--green-l:#1D9E75;
+  --amber:#854F0B;--amber-l:#EF9F27;
+  --red:#A32D2D;--red-l:#E24B4A;--red-bg:rgba(226,75,74,0.1);
+  --purple-l:#7F77DD;--coral-l:#D85A30;
+  --r:8px;--rl:12px;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#1c1c1a;--bg2:#252522;--bg3:#2e2e2a;
+  --surface:#2a2a27;--border:rgba(255,255,255,0.1);--border2:rgba(255,255,255,0.2);
+  --text:#e8e6de;--text2:#a8a69e;--text3:#686660;
+  --blue:#85B7EB;--blue-l:#B5D4F4;--blue-bg:rgba(181,212,244,0.1);
+  --green:#5DCAA5;--green-l:#9FE1CB;
+  --amber:#EF9F27;--amber-l:#FAC775;
+  --red:#F09595;--red-l:#F7C1C1;--red-bg:rgba(240,149,149,0.12);
+  --purple-l:#CECBF6;--coral-l:#F5C4B3;
+}}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;font-size:13px}
+h2{font-size:10px;font-weight:500;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px}
+
+.app{display:flex;height:100vh;overflow:hidden}
+
+/* Sidebar */
+.sb{width:320px;min-width:190px;max-width:600px;flex-shrink:0;background:var(--surface);border-right:.5px solid var(--border);overflow-y:auto;overflow-x:hidden;padding:10px;display:flex;flex-direction:column;gap:10px}
+.sb-title{font-size:14px;font-weight:500;padding-bottom:8px;border-bottom:.5px solid var(--border);margin-bottom:2px}
+.sec{background:var(--bg2);border-radius:var(--rl);padding:10px 11px;display:flex;flex-direction:column;gap:5px}
+
+/* Slider rows with min/max labels */
+.srow{display:flex;flex-direction:column;gap:2px;margin-bottom:2px}
+.srow-top{display:flex;align-items:center;gap:6px}
+.srow-top label{width:82px;min-width:82px;font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow-top input[type=range]{flex:1;min-width:0;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--bg3);outline:none;cursor:pointer}
+.srow-top input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--blue-l);cursor:pointer}
+.srow-top input[type=range].g::-webkit-slider-thumb{background:var(--green-l)}
+.srow-top input[type=range].a::-webkit-slider-thumb{background:var(--amber-l)}
+.srow-top .curval{width:56px;min-width:56px;text-align:right;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.srow-meta{display:flex;justify-content:space-between;padding:0 0 0 88px;margin-top:-1px}
+.srow-meta span{font-size:9px;color:var(--text3);font-variant-numeric:tabular-nums}
+
+/* Actuator status cards */
+.act-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.acard{background:var(--surface);border-radius:var(--r);padding:7px 9px;border:.5px solid var(--border);transition:border-color .15s,background .15s}
+.acard.warn{border-color:var(--red-l);background:var(--red-bg)}
+.acard .ach{display:flex;justify-content:space-between;margin-bottom:4px}
+.acard .acn{font-size:11px;font-weight:500}
+.acard .acp{font-size:10px;color:var(--text3)}
+.acard .acbg{height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;margin-bottom:4px}
+.acard .acb{height:100%;border-radius:3px;transition:width .08s}
+.acard .aclen{font-size:12px;font-weight:500}
+.acard .acrange{font-size:9px;color:var(--text3);margin-top:2px}
+.warn-msg{font-size:10px;color:var(--red-l);margin-top:3px;display:none}
+
+/* DOF stats */
+.sg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.sc{background:var(--surface);border-radius:var(--r);padding:6px 8px;border:.5px solid var(--border);text-align:center}
+.sc .sl{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+.sc .sv{font-size:13px;font-weight:500;margin-top:2px}
+
+.rbtn{background:none;border:.5px solid var(--border2);color:var(--text2);border-radius:var(--r);padding:5px 10px;cursor:pointer;font-size:11px;width:100%;margin-top:3px}
+.rbtn:hover{background:var(--bg3)}
+
+/* Views */
+.views{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.vhdr{padding:7px 12px;border-bottom:.5px solid var(--border);background:var(--surface);display:flex;gap:6px;align-items:center;flex-shrink:0}
+.tab{padding:4px 12px;border-radius:20px;font-size:11px;cursor:pointer;border:.5px solid var(--border);background:none;color:var(--text2)}
+.tab.active{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-l)}
+.cvs{flex:1;overflow:hidden;position:relative}
+svg.main{width:100%;height:100%;display:block}
+
+/* Resize handle */
+.rh{width:5px;cursor:col-resize;background:transparent;flex-shrink:0;transition:background .15s}
+.rh:hover,.rh.active{background:var(--blue-l);opacity:.5}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="sb" id="sb">
+  <div class="sb-title">Stewart Platform</div>
+
+  <div class="sec">
+    <h2>Geometry</h2>
+    <!-- rb, rt, ab, at, lmin, lmax inserted by JS -->
+    <div id="geom-sliders"></div>
+  </div>
+
+  <div class="sec">
+    <h2>6DOF Pose → Actuators (IK)</h2>
+    <div id="pose-sliders"></div>
+    <button class="rbtn" id="reset-pose">Reset pose</button>
+  </div>
+
+  <div class="sec">
+    <h2>Actuators → 6DOF (FK)</h2>
+    <div id="act-sliders"></div>
+    <div class="warn-msg" id="act-warn">⚠ Actuator(s) out of range</div>
+    <button class="rbtn" id="reset-act">Reset to mid-stroke</button>
+  </div>
+
+  <div class="sec">
+    <h2>Actuator status</h2>
+    <div class="act-cards" id="act-cards"></div>
+  </div>
+
+  <div class="sec">
+    <h2>Computed pose</h2>
+    <div class="sg" id="dof-stats"></div>
+  </div>
+</div>
+<div class="rh" id="rh"></div>
+<div class="views">
+  <div class="vhdr">
+    <button class="tab active" data-view="both">Both</button>
+    <button class="tab" data-view="top">Top</button>
+    <button class="tab" data-view="side">Side</button>
+  </div>
+  <div class="cvs" id="cvs"><svg class="main" id="svg"></svg></div>
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// STATE — single source of truth, all keys explicit
+// ═══════════════════════════════════════════════════════════════════════════════
+const S = {
+  baseRad: 420,   // Rb
+  topRad:  270,   // Rt
+  baseSpread: 24, // degrees, within-pair spread at base
+  topSpread:  24, // degrees, within-pair spread at top
+  lmin: 500,
+  lmax: 800,
+  // pose
+  px: 0, py: 0, pz: 0,
+  roll: 0, pitch: 0, yaw: 0,
+  // actuator lengths (mm) — set by IK or directly by user
+  actLen: [650,650,650,650,650,650],
+  view: 'both'
+};
+
+// Suppress FK re-trigger when IK is updating actuator sliders
+let _ikUpdatingAct = false;
+
+const ACT_COLORS = ['#7F77DD','#7F77DD','#1D9E75','#1D9E75','#D85A30','#D85A30'];
+const ACT_NAMES  = ['A1','A2','B1','B2','C1','C2'];
+const PAIR       = [5,0,1,2,3,4]; // base[i] connects to top[PAIR[i]]
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MATH
+// ═══════════════════════════════════════════════════════════════════════════════
+const d2r = d => d * Math.PI / 180;
+const r2d = r => r * 180 / Math.PI;
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+
+function rotX(a){const c=Math.cos(a),s=Math.sin(a);return[[1,0,0],[0,c,-s],[0,s,c]]}
+function rotY(a){const c=Math.cos(a),s=Math.sin(a);return[[c,0,s],[0,1,0],[-s,0,c]]}
+function rotZ(a){const c=Math.cos(a),s=Math.sin(a);return[[c,-s,0],[s,c,0],[0,0,1]]}
+function mv(m,v){return[m[0][0]*v[0]+m[0][1]*v[1]+m[0][2]*v[2],m[1][0]*v[0]+m[1][1]*v[1]+m[1][2]*v[2],m[2][0]*v[0]+m[2][1]*v[1]+m[2][2]*v[2]]}
+function mm(a,b){const r=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<3;k++)r[i][j]+=a[i][k]*b[k][j];return r}
+function addV(a,b){return[a[0]+b[0],a[1]+b[1],a[2]+b[2]]}
+function subV(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]]}
+function lenV(v){return Math.sqrt(v[0]**2+v[1]**2+v[2]**2)}
+function rotMat(roll,pitch,yaw){return mm(mm(rotZ(d2r(yaw)),rotY(d2r(pitch))),rotX(d2r(roll)))}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// GEOMETRY
+// ═══════════════════════════════════════════════════════════════════════════════
+function baseAnchors(){
+  const pts=[], half=d2r(S.baseSpread/2);
+  for(let i=0;i<3;i++){
+    const phi=d2r(i*120);
+    pts.push([S.baseRad*Math.cos(phi-half), S.baseRad*Math.sin(phi-half), 0]);
+    pts.push([S.baseRad*Math.cos(phi+half), S.baseRad*Math.sin(phi+half), 0]);
+  }
+  return pts; // 6 pts, index matches actuator index
+}
+
+function topAnchorsLocal(){
+  const pts=[], half=d2r(S.topSpread/2);
+  for(let i=0;i<3;i++){
+    const phi=d2r(i*120+60); // 60° phase offset from base
+    pts.push([S.topRad*Math.cos(phi-half), S.topRad*Math.sin(phi-half), 0]);
+    pts.push([S.topRad*Math.cos(phi+half), S.topRad*Math.sin(phi+half), 0]);
+  }
+  return pts;
+}
+
+// Neutral height h0: at zero pose, find h so actuator lengths average to lmid
+function neutralHeight(){
+  const lmid = (S.lmin+S.lmax)/2;
+  const base = baseAnchors();
+  const top  = topAnchorsLocal();
+  let sumD2 = 0;
+  for(let i=0;i<6;i++){
+    const b=base[i], t=top[PAIR[i]];
+    const dx=b[0]-t[0], dy=b[1]-t[1];
+    sumD2 += dx*dx + dy*dy;
+  }
+  const h2 = lmid*lmid - sumD2/6;
+  return h2 > 100 ? Math.sqrt(h2) : lmid*0.65;
+}
+
+// IK: pose → actuator lengths + world positions
+function runIK(px,py,pz,roll,pitch,yaw){
+  const h0 = neutralHeight();
+  const T  = [px, py, h0+pz];
+  const R  = rotMat(roll,pitch,yaw);
+  const base = baseAnchors();
+  const topL = topAnchorsLocal();
+  const lengths=[], topW=[];
+  for(let i=0;i<6;i++){
+    const tl = topL[PAIR[i]];
+    const tw = addV(mv(R,tl), T);
+    topW.push(tw);
+    lengths.push(lenV(subV(tw, base[i])));
+  }
+  return {lengths, topW, base, T, h0};
+}
+
+// Gaussian elimination 6×6, returns solution vector or null
+function solve6(A,b){
+  const n=6, M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){
+    let mr=c, mv2=Math.abs(M[c][c]);
+    for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>mv2){mv2=Math.abs(M[r][c]);mr=r}
+    [M[c],M[mr]]=[M[mr],M[c]];
+    if(Math.abs(M[c][c])<1e-10) return null;
+    const p=M[c][c];
+    for(let j=c;j<=n;j++) M[c][j]/=p;
+    for(let r=0;r<n;r++){
+      if(r===c) continue;
+      const f=M[r][c];
+      for(let j=c;j<=n;j++) M[r][j]-=f*M[c][j];
+    }
+  }
+  return M.map(r=>r[n]);
+}
+
+// FK: actuator lengths → pose via iterative Newton-Raphson
+function runFK(targetLengths){
+  let pose=[0,0,0,0,0,0]; // [px,py,pz,roll,pitch,yaw]
+  const eps=0.5;
+  for(let iter=0;iter<80;iter++){
+    const res=runIK(pose[0],pose[1],pose[2],pose[3],pose[4],pose[5]);
+    const err=targetLengths.map((l,i)=>l-res.lengths[i]);
+    const maxErr=Math.max(...err.map(Math.abs));
+    if(maxErr<0.08) break;
+    // Numerical Jacobian: J[dof][act]
+    const J=[];
+    for(let d=0;d<6;d++){
+      const dp=[...pose]; dp[d]+=eps;
+      const r2=runIK(dp[0],dp[1],dp[2],dp[3],dp[4],dp[5]);
+      J.push(r2.lengths.map((v,i)=>(v-res.lengths[i])/eps));
+    }
+    // We need JT (6×6) where JT[act][dof], then solve JT*delta=err
+    const JT=Array.from({length:6},(_,i)=>J.map(row=>row[i]));
+    const delta=solve6(JT,err);
+    if(!delta) break;
+    const alpha=0.55;
+    pose[0]=clamp(pose[0]+alpha*delta[0],-500,500);
+    pose[1]=clamp(pose[1]+alpha*delta[1],-500,500);
+    pose[2]=clamp(pose[2]+alpha*delta[2],-400,400);
+    pose[3]=clamp(pose[3]+alpha*delta[3],-35,35);
+    pose[4]=clamp(pose[4]+alpha*delta[4],-35,35);
+    pose[5]=clamp(pose[5]+alpha*delta[5],-35,35);
+  }
+  return pose;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DYNAMIC RANGE CALCULATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+function getPoseRanges(){
+  const travel = S.lmax - S.lmin;
+  const heave  = Math.max(10, Math.floor(travel * 0.44));
+  const lat    = Math.max(5,  Math.floor(Math.min(S.baseRad, S.topRad) * 0.28));
+  const ang    = Math.max(3,  Math.min(28, Math.floor(r2d(Math.atan2(travel*0.72, S.topRad*1.9)))));
+  return {heave, lat, ang};
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SLIDER WIDGET BUILDER
+// ═══════════════════════════════════════════════════════════════════════════════
+// Each slider widget shows: label | [slider] | current_value
+//                                  min_val          max_val   (below)
+function makeSliderRow({id, label, min, max, value, step, unit, decimals=0, color='', onChange}){
+  const dec = decimals;
+  const fmt = v => parseFloat(v).toFixed(dec)+unit;
+  const row = document.createElement('div');
+  row.className='srow';
+  row.innerHTML=`
+    <div class="srow-top">
+      <label>${label}</label>
+      <input type="range" id="${id}" min="${min}" max="${max}" value="${value}" step="${step}" ${color?`class="${color}"`:''}
+        style="${color?'':''}">
+      <span class="curval" id="${id}-v">${fmt(value)}</span>
+    </div>
+    <div class="srow-meta">
+      <span id="${id}-min">${fmt(min)}</span>
+      <span id="${id}-max">${fmt(max)}</span>
+    </div>`;
+  const inp = row.querySelector('input');
+  inp.addEventListener('input', e=>{
+    document.getElementById(id+'-v').textContent = fmt(e.target.value);
+    onChange(parseFloat(e.target.value));
+  });
+  return row;
+}
+
+function updateSliderRange(id, min, max, unit, decimals=0){
+  const inp = document.getElementById(id);
+  const fmt = v => parseFloat(v).toFixed(decimals)+unit;
+  if(!inp) return;
+  const oldVal = parseFloat(inp.value);
+  inp.min=min; inp.max=max;
+  const newVal = clamp(oldVal,min,max);
+  inp.value=newVal;
+  document.getElementById(id+'-v').textContent = fmt(newVal);
+  document.getElementById(id+'-min').textContent = fmt(min);
+  document.getElementById(id+'-max').textContent = fmt(max);
+  return newVal;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// BUILD SIDEBAR CONTROLS
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildGeomSliders(){
+  const wrap = document.getElementById('geom-sliders');
+  wrap.innerHTML='';
+  const defs=[
+    {id:'s-rb',  label:'Base radius', stateKey:'baseRad',   min:150,  max:2500, value:S.baseRad,    step:5,  unit:'mm'},
+    {id:'s-rt',  label:'Top radius',  stateKey:'topRad',    min:100,  max:2500, value:S.topRad,     step:5,  unit:'mm'},
+    {id:'s-ab',  label:'Base spread', stateKey:'baseSpread',min:4,    max:58,   value:S.baseSpread, step:1,  unit:'°'},
+    {id:'s-at',  label:'Top spread',  stateKey:'topSpread', min:4,    max:58,   value:S.topSpread,  step:1,  unit:'°'},
+    {id:'s-lmin',label:'Min length',  stateKey:'lmin',      min:200,  max:2000, value:S.lmin,       step:10, unit:'mm'},
+    {id:'s-lmax',label:'Max length',  stateKey:'lmax',      min:300,  max:3000, value:S.lmax,       step:10, unit:'mm'},
+  ];
+  defs.forEach(d=>{
+    const row=makeSliderRow({...d, decimals:0, onChange:v=>{
+      // Guard lmin/lmax relationship
+      if(d.stateKey==='lmin' && v>=S.lmax){ v=S.lmax-50; document.getElementById(d.id).value=v; document.getElementById(d.id+'-v').textContent=v+'mm'; }
+      if(d.stateKey==='lmax' && v<=S.lmin){ v=S.lmin+50; document.getElementById(d.id).value=v; document.getElementById(d.id+'-v').textContent=v+'mm'; }
+      S[d.stateKey]=v;
+      onGeomChange();
+    }});
+    wrap.appendChild(row);
+  });
+}
+
+function buildPoseSliders(){
+  const wrap = document.getElementById('pose-sliders');
+  wrap.innerHTML='';
+  const r=getPoseRanges();
+  const defs=[
+    {id:'s-px',    label:'Surge X',  stateKey:'px',    min:-r.lat,   max:r.lat,   value:0, step:1,   unit:'mm', decimals:0, color:'g'},
+    {id:'s-py',    label:'Sway Y',   stateKey:'py',    min:-r.lat,   max:r.lat,   value:0, step:1,   unit:'mm', decimals:0, color:'g'},
+    {id:'s-pz',    label:'Heave Z',  stateKey:'pz',    min:-r.heave, max:r.heave, value:0, step:1,   unit:'mm', decimals:0, color:'g'},
+    {id:'s-roll',  label:'Roll',     stateKey:'roll',  min:-r.ang,   max:r.ang,   value:0, step:0.5, unit:'°',  decimals:1, color:'a'},
+    {id:'s-pitch', label:'Pitch',    stateKey:'pitch', min:-r.ang,   max:r.ang,   value:0, step:0.5, unit:'°',  decimals:1, color:'a'},
+    {id:'s-yaw',   label:'Yaw',      stateKey:'yaw',   min:-r.ang,   max:r.ang,   value:0, step:0.5, unit:'°',  decimals:1, color:'a'},
+  ];
+  defs.forEach(d=>{
+    const row=makeSliderRow({...d, onChange:v=>{
+      S[d.stateKey]=v;
+      triggerIK();
+    }});
+    wrap.appendChild(row);
+  });
+}
+
+function updatePoseRanges(){
+  const r=getPoseRanges();
+  const poseDefs=[
+    {id:'s-px',   min:-r.lat,   max:r.lat,   unit:'mm', dec:0, key:'px'},
+    {id:'s-py',   min:-r.lat,   max:r.lat,   unit:'mm', dec:0, key:'py'},
+    {id:'s-pz',   min:-r.heave, max:r.heave, unit:'mm', dec:0, key:'pz'},
+    {id:'s-roll', min:-r.ang,   max:r.ang,   unit:'°',  dec:1, key:'roll'},
+    {id:'s-pitch',min:-r.ang,   max:r.ang,   unit:'°',  dec:1, key:'pitch'},
+    {id:'s-yaw',  min:-r.ang,   max:r.ang,   unit:'°',  dec:1, key:'yaw'},
+  ];
+  poseDefs.forEach(d=>{
+    const newVal=updateSliderRange(d.id,d.min,d.max,d.unit,d.dec);
+    if(newVal!==undefined) S[d.key]=newVal;
+  });
+}
+
+function buildActSliders(){
+  const wrap=document.getElementById('act-sliders');
+  wrap.innerHTML='';
+  for(let i=0;i<6;i++){
+    (function(idx){
+      const row=makeSliderRow({
+        id:`s-act${idx}`, label:ACT_NAMES[idx],
+        min:S.lmin, max:S.lmax, value:S.actLen[idx], step:1, unit:'mm', decimals:0,
+        onChange:v=>{
+          if(_ikUpdatingAct) return;
+          S.actLen[idx]=v;
+          triggerFK();
+        }
+      });
+      // Colour the label and thumb
+      row.querySelector('label').style.color=ACT_COLORS[idx];
+      row.querySelector('input').style.setProperty('--ac',ACT_COLORS[idx]);
+      const inp=row.querySelector('input');
+      inp.style.setProperty('accent-color', ACT_COLORS[idx]);
+      wrap.appendChild(row);
+    })(i);
+  }
+}
+
+function updateActSliderRanges(){
+  for(let i=0;i<6;i++){
+    const newVal=updateSliderRange(`s-act${i}`,S.lmin,S.lmax,'mm',0);
+    if(newVal!==undefined) S.actLen[i]=newVal;
+  }
+}
+
+function buildActCards(){
+  const wrap=document.getElementById('act-cards');
+  wrap.innerHTML='';
+  for(let i=0;i<6;i++){
+    const d=document.createElement('div');
+    d.className='acard'; d.id=`acard${i}`;
+    d.innerHTML=`<div class="ach"><span class="acn" style="color:${ACT_COLORS[i]}">${ACT_NAMES[i]}</span><span class="acp" id="acp${i}">50%</span></div>
+      <div class="acbg"><div class="acb" id="acb${i}" style="background:${ACT_COLORS[i]};width:50%"></div></div>
+      <div class="aclen" id="aclen${i}">--</div>
+      <div class="acrange" id="acrange${i}"></div>`;
+    wrap.appendChild(d);
+  }
+}
+
+function updateActCards(lengths){
+  let warn=false;
+  for(let i=0;i<6;i++){
+    const l=lengths[i];
+    const t=(l-S.lmin)/(S.lmax-S.lmin);
+    const pct=clamp(t*100,0,100);
+    const out=l<S.lmin-0.5||l>S.lmax+0.5;
+    document.getElementById(`acp${i}`).textContent=Math.round(pct)+'%';
+    document.getElementById(`acb${i}`).style.width=pct+'%';
+    document.getElementById(`aclen${i}`).textContent=Math.round(l)+'mm';
+    document.getElementById(`acrange${i}`).textContent=`${S.lmin}–${S.lmax}mm`;
+    document.getElementById(`acard${i}`).classList.toggle('warn',out);
+    if(out) warn=true;
+  }
+  document.getElementById('act-warn').style.display=warn?'block':'none';
+}
+
+function buildDofStats(){
+  const wrap=document.getElementById('dof-stats');
+  const items=[
+    {id:'ds-px','l':'Surge X','u':'mm'},{id:'ds-py','l':'Sway Y','u':'mm'},{id:'ds-pz','l':'Heave Z','u':'mm'},
+    {id:'ds-roll','l':'Roll','u':'°'},{id:'ds-pitch','l':'Pitch','u':'°'},{id:'ds-yaw','l':'Yaw','u':'°'}
+  ];
+  wrap.innerHTML=items.map(it=>`<div class="sc"><div class="sl">${it.l}</div><div class="sv" id="${it.id}">0${it.u}</div></div>`).join('');
+}
+
+function updateDofStats(px,py,pz,roll,pitch,yaw){
+  document.getElementById('ds-px').textContent=px.toFixed(0)+'mm';
+  document.getElementById('ds-py').textContent=py.toFixed(0)+'mm';
+  document.getElementById('ds-pz').textContent=pz.toFixed(0)+'mm';
+  document.getElementById('ds-roll').textContent=roll.toFixed(1)+'°';
+  document.getElementById('ds-pitch').textContent=pitch.toFixed(1)+'°';
+  document.getElementById('ds-yaw').textContent=yaw.toFixed(1)+'°';
+}
+
+// Update pose slider display without triggering onChange
+function setPoseSliderDisplay(px,py,pz,roll,pitch,yaw){
+  const vals={px,py,pz,roll,pitch,yaw};
+  const decs={px:0,py:0,pz:0,roll:1,pitch:1,yaw:1};
+  const units={px:'mm',py:'mm',pz:'mm',roll:'°',pitch:'°',yaw:'°'};
+  for(const k of ['px','py','pz','roll','pitch','yaw']){
+    const id='s-'+k; const el=document.getElementById(id);
+    if(!el) continue;
+    // Clamp to current slider range
+    const min=parseFloat(el.min), max=parseFloat(el.max);
+    const v=clamp(vals[k],min,max);
+    el.value=v;
+    document.getElementById(id+'-v').textContent=v.toFixed(decs[k])+units[k];
+  }
+}
+
+function setActSliderDisplay(lengths){
+  _ikUpdatingAct=true;
+  for(let i=0;i<6;i++){
+    const el=document.getElementById(`s-act${i}`);
+    if(!el) continue;
+    const v=clamp(lengths[i],S.lmin,S.lmax);
+    el.value=v;
+    document.getElementById(`s-act${i}-v`).textContent=Math.round(v)+'mm';
+  }
+  _ikUpdatingAct=false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TRIGGERS
+// ═══════════════════════════════════════════════════════════════════════════════
+function triggerIK(){
+  const res=runIK(S.px,S.py,S.pz,S.roll,S.pitch,S.yaw);
+  S.actLen=[...res.lengths];
+  setActSliderDisplay(res.lengths);
+  updateActCards(res.lengths);
+  updateDofStats(S.px,S.py,S.pz,S.roll,S.pitch,S.yaw);
+  redraw(res);
+}
+
+function triggerFK(){
+  const pose=runFK(S.actLen);
+  setPoseSliderDisplay(pose[0],pose[1],pose[2],pose[3],pose[4],pose[5]);
+  updateDofStats(pose[0],pose[1],pose[2],pose[3],pose[4],pose[5]);
+  updateActCards(S.actLen);
+  // Draw using IK of FK result for consistent visuals
+  const res=runIK(pose[0],pose[1],pose[2],pose[3],pose[4],pose[5]);
+  redraw(res);
+}
+
+function onGeomChange(){
+  updatePoseRanges();
+  updateActSliderRanges();
+  // Re-init act lengths to mid-stroke on geometry change to avoid invalid states
+  const mid=(S.lmin+S.lmax)/2;
+  S.actLen=[mid,mid,mid,mid,mid,mid];
+  setActSliderDisplay(S.actLen);
+  // Reset pose too
+  S.px=S.py=S.pz=S.roll=S.pitch=S.yaw=0;
+  setPoseSliderDisplay(0,0,0,0,0,0);
+  triggerIK();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SVG DRAWING
+// ═══════════════════════════════════════════════════════════════════════════════
+const FF = "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
+function t(content,x,y,{sz=10,fill='var(--text3)',anchor='start',w=400,dy=0}={}){
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${sz}" fill="${fill}" text-anchor="${anchor}" font-weight="${w}" dominant-baseline="central" dy="${dy}" font-family="${FF}">${content}</text>`;
+}
+
+function redraw(res){
+  const svg=document.getElementById('svg');
+  const W=svg.clientWidth, H=svg.clientHeight;
+  if(!W||!H) return;
+  const {base,topW,T,h0}=res;
+  let html=`<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>`;
+  if(S.view==='both'){
+    const tw=Math.floor(W*0.46);
+    html+=drawTopView(tw,H,base,topW,T,0,0);
+    html+=`<line x1="${tw}" y1="0" x2="${tw}" y2="${H}" stroke="var(--border)" stroke-width="0.5"/>`;
+    html+=drawSideView(W-tw,H,base,topW,T,h0,tw,0);
+  } else if(S.view==='top'){
+    html+=drawTopView(W,H,base,topW,T,0,0);
+  } else {
+    html+=drawSideView(W,H,base,topW,T,h0,0,0);
+  }
+  svg.innerHTML=html;
+}
+
+// ── Top View ──────────────────────────────────────────────────────────────────
+function drawTopView(aW,aH,base,topW,T,ox,oy){
+  const maxR=Math.max(S.baseRad,S.topRad);
+  const margin=52;
+  const scale=(Math.min(aW,aH)/2-margin)/maxR;
+  const cx=ox+aW/2, cy=oy+aH/2;
+  const wx=x=>cx+x*scale, wy=y=>cy-y*scale; // flip Y for screen coords
+
+  let h='';
+  h+=t('Top view',ox+10,oy+16,{sz:11,fill:'var(--text3)'});
+
+  // Guide circles
+  h+=`<circle cx="${cx}" cy="${cy}" r="${(S.baseRad*scale).toFixed(1)}" fill="none" stroke="var(--border2)" stroke-width="0.5" stroke-dasharray="5 4"/>`;
+  h+=`<circle cx="${cx}" cy="${cy}" r="${(S.topRad*scale).toFixed(1)}" fill="none" stroke="var(--blue-l)" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.5"/>`;
+
+  // Radius annotation lines
+  const a1=Math.PI/4, a2=Math.PI*3/4;
+  h+=`<line x1="${cx}" y1="${cy}" x2="${(cx+S.baseRad*scale*Math.cos(a1)).toFixed(1)}" y2="${(cy-S.baseRad*scale*Math.sin(a1)).toFixed(1)}" stroke="var(--border2)" stroke-width="0.5" stroke-dasharray="2 2"/>`;
+  h+=t(`R${S.baseRad}`, cx+S.baseRad*scale*0.52*Math.cos(a1)+2, cy-S.baseRad*scale*0.52*Math.sin(a1), {sz:10,fill:'var(--text3)'});
+  h+=`<line x1="${cx}" y1="${cy}" x2="${(cx+S.topRad*scale*Math.cos(a2)).toFixed(1)}" y2="${(cy-S.topRad*scale*Math.sin(a2)).toFixed(1)}" stroke="var(--blue-l)" stroke-width="0.5" stroke-dasharray="2 2" opacity="0.7"/>`;
+  h+=t(`R${S.topRad}`, cx+S.topRad*scale*0.52*Math.cos(a2)-35, cy-S.topRad*scale*0.52*Math.sin(a2), {sz:10,fill:'var(--blue)'});
+
+  // Actuator connection lines
+  for(let i=0;i<6;i++){
+    const b=base[i], tw2=topW[i];
+    h+=`<line x1="${wx(b[0]).toFixed(1)}" y1="${wy(b[1]).toFixed(1)}" x2="${wx(tw2[0]).toFixed(1)}" y2="${wy(tw2[1]).toFixed(1)}" stroke="${ACT_COLORS[i]}" stroke-width="1.5" opacity="0.6"/>`;
+  }
+
+  // Plate polygons — sort by angle around centre for correct polygon winding
+  const byAngle=pts=>[...pts].sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]));
+  const bPoly=byAngle(base).map(p=>`${wx(p[0]).toFixed(1)},${wy(p[1]).toFixed(1)}`).join(' ');
+  const tPoly=byAngle(topW).map(p=>`${wx(p[0]).toFixed(1)},${wy(p[1]).toFixed(1)}`).join(' ');
+  h+=`<polygon points="${bPoly}" fill="none" stroke="var(--text2)" stroke-width="1.5" stroke-linejoin="round" opacity="0.5"/>`;
+  h+=`<polygon points="${tPoly}" fill="var(--blue-bg)" stroke="var(--blue-l)" stroke-width="1.5" stroke-linejoin="round"/>`;
+
+  // Anchor dots
+  for(let i=0;i<6;i++){
+    h+=`<circle cx="${wx(base[i][0]).toFixed(1)}" cy="${wy(base[i][1]).toFixed(1)}" r="5" fill="${ACT_COLORS[i]}"/>`;
+    h+=t(ACT_NAMES[i], wx(base[i][0])+7, wy(base[i][1])-5, {sz:9,fill:ACT_COLORS[i]});
+    h+=`<circle cx="${wx(topW[i][0]).toFixed(1)}" cy="${wy(topW[i][1]).toFixed(1)}" r="3.5" fill="var(--blue-l)"/>`;
+  }
+
+  // Top plate centre cross
+  const tcx=wx(T[0]), tcy=wy(T[1]);
+  h+=`<line x1="${(tcx-7).toFixed(1)}" y1="${tcy.toFixed(1)}" x2="${(tcx+7).toFixed(1)}" y2="${tcy.toFixed(1)}" stroke="var(--blue)" stroke-width="1.2"/>`;
+  h+=`<line x1="${tcx.toFixed(1)}" y1="${(tcy-7).toFixed(1)}" x2="${tcx.toFixed(1)}" y2="${(tcy+7).toFixed(1)}" stroke="var(--blue)" stroke-width="1.2"/>`;
+
+  return h;
+}
+
+// ── Side View ─────────────────────────────────────────────────────────────────
+function drawSideView(aW,aH,base,topW,T,h0,ox,oy){
+  const ml=54, mr=18, mt=28, mb=34;
+  const iW=aW-ml-mr, iH=aH-mt-mb;
+
+  // World space bounds
+  const xSpan = S.baseRad * 1.3;
+  const zMin  = -30;
+  // zMax must accommodate the highest top anchor + margin
+  const maxTopZ = Math.max(...topW.map(p=>p[2]));
+  const zMax  = Math.max(S.lmax * 1.05, maxTopZ + 80);
+
+  const sx = x => ox + ml + (x + xSpan) / (2*xSpan) * iW;
+  const sz = z => oy + mt + iH - (z - zMin) / (zMax - zMin) * iH;
+
+  let h='';
+  h+=t('Side view',ox+ml,oy+16,{sz:11,fill:'var(--text3)'});
+
+  // Z axis
+  h+=`<line x1="${(ox+ml).toFixed(1)}" y1="${sz(zMin).toFixed(1)}" x2="${(ox+ml).toFixed(1)}" y2="${sz(zMax).toFixed(1)}" stroke="var(--border2)" stroke-width="0.5"/>`;
+  const zStep = zMax > 1500 ? 500 : zMax > 500 ? 200 : 100;
+  for(let z=0; z<=zMax+zStep; z+=zStep){
+    if(z>zMax+1) break;
+    const zy=sz(z);
+    h+=`<line x1="${(ox+ml-4).toFixed(1)}" y1="${zy.toFixed(1)}" x2="${(ox+ml).toFixed(1)}" y2="${zy.toFixed(1)}" stroke="var(--border2)" stroke-width="0.5"/>`;
+    h+=t(z+'', ox+ml-6, zy, {sz:9,anchor:'end',fill:'var(--text3)'});
+  }
+  h+=t('mm', ox+ml-6, oy+mt-6, {sz:9,anchor:'end',fill:'var(--text3)'});
+
+  // Ground dashed line
+  h+=`<line x1="${(ox+ml).toFixed(1)}" y1="${sz(0).toFixed(1)}" x2="${(ox+ml+iW).toFixed(1)}" y2="${sz(0).toFixed(1)}" stroke="var(--border2)" stroke-width="0.5" stroke-dasharray="3 3"/>`;
+
+  // Base plate — solid bar at z=0, spanning actual base anchor X extents
+  const bxMin=Math.min(...base.map(p=>p[0])), bxMax=Math.max(...base.map(p=>p[0]));
+  h+=`<line x1="${sx(bxMin-15).toFixed(1)}" y1="${sz(0).toFixed(1)}" x2="${sx(bxMax+15).toFixed(1)}" y2="${sz(0).toFixed(1)}" stroke="var(--text)" stroke-width="5" stroke-linecap="round" opacity="0.3"/>`;
+  h+=t(`Base Ø${S.baseRad*2}mm`, sx(0), sz(0)+15, {sz:9,anchor:'middle',fill:'var(--text3)'});
+
+  // Top plate — find leftmost and rightmost top anchor by X, draw bar at their true Z
+  let lp=topW[0], rp=topW[0];
+  for(const p of topW){ if(p[0]<lp[0]) lp=p; if(p[0]>rp[0]) rp=p; }
+  const txMin=Math.min(...topW.map(p=>p[0])), txMax=Math.max(...topW.map(p=>p[0]));
+  h+=`<line x1="${sx(txMin-10).toFixed(1)}" y1="${sz(lp[2]).toFixed(1)}" x2="${sx(txMax+10).toFixed(1)}" y2="${sz(rp[2]).toFixed(1)}" stroke="var(--blue-l)" stroke-width="4" stroke-linecap="round" opacity="0.6"/>`;
+  const avgTopZ=topW.reduce((a,p)=>a+p[2],0)/6;
+  h+=t(`Top Ø${S.topRad*2}mm`, sx(txMax+16), sz((lp[2]+rp[2])/2), {sz:9,fill:'var(--blue)'});
+
+  // Each actuator: base anchor (projected to X-Z plane) → top anchor
+  for(let i=0;i<6;i++){
+    const b=base[i], tw2=topW[i];
+    const bx=sx(b[0]), bz=sz(0);       // base anchor is at world Z=0
+    const tx2=sx(tw2[0]), tz=sz(tw2[2]); // top anchor at its world Z
+    h+=`<line x1="${bx.toFixed(1)}" y1="${bz.toFixed(1)}" x2="${tx2.toFixed(1)}" y2="${tz.toFixed(1)}" stroke="${ACT_COLORS[i]}" stroke-width="2.2" opacity="0.8"/>`;
+    h+=`<circle cx="${bx.toFixed(1)}" cy="${bz.toFixed(1)}" r="5" fill="${ACT_COLORS[i]}"/>`;
+    h+=`<circle cx="${tx2.toFixed(1)}" cy="${tz.toFixed(1)}" r="3.5" fill="${ACT_COLORS[i]}" opacity="0.9"/>`;
+    // Length label for first of each pair (A1,B1,C1)
+    if(i%2===0){
+      const len=Math.round(lenV(subV(tw2,b)));
+      const lx=(bx+tx2)/2+6, ly=(bz+tz)/2;
+      const col=ACT_COLORS[i];
+      h+=t(len+'mm', lx, ly, {sz:9,fill:col});
+    }
+  }
+
+  // Height arrow: z=0 to average top Z
+  const dax=ox+ml-38;
+  h+=`<line x1="${dax.toFixed(1)}" y1="${sz(0).toFixed(1)}" x2="${dax.toFixed(1)}" y2="${sz(avgTopZ).toFixed(1)}" stroke="var(--text3)" stroke-width="1" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
+  h+=t(Math.round(avgTopZ)+'mm', dax-3, (sz(0)+sz(avgTopZ))/2, {sz:9,anchor:'end',fill:'var(--text3)'});
+
+  // Neutral height reference dashed line
+  h+=`<line x1="${(ox+ml+5).toFixed(1)}" y1="${sz(h0).toFixed(1)}" x2="${(ox+ml+iW-5).toFixed(1)}" y2="${sz(h0).toFixed(1)}" stroke="var(--text3)" stroke-width="0.5" stroke-dasharray="4 3" opacity="0.35"/>`;
+  h+=t('h₀='+Math.round(h0), ox+ml+iW-6, sz(h0)-8, {sz:9,anchor:'end',fill:'var(--text3)'});
+
+  return h;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RESIZE HANDLE
+// ═══════════════════════════════════════════════════════════════════════════════
+(function(){
+  const handle=document.getElementById('rh');
+  const sb=document.getElementById('sb');
+  let dragging=false, startX=0, startW=0;
+  handle.addEventListener('mousedown',e=>{dragging=true;startX=e.clientX;startW=sb.offsetWidth;handle.classList.add('active');e.preventDefault()});
+  document.addEventListener('mousemove',e=>{
+    if(!dragging) return;
+    const w=clamp(startW+(e.clientX-startX),190,600);
+    sb.style.width=w+'px';
+  });
+  document.addEventListener('mouseup',()=>{if(dragging){dragging=false;handle.classList.remove('active');triggerIK();}});
+})();
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TABS, RESETS
+// ═══════════════════════════════════════════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.view=btn.dataset.view;
+    triggerIK();
+  });
+});
+
+document.getElementById('reset-pose').addEventListener('click',()=>{
+  S.px=S.py=S.pz=S.roll=S.pitch=S.yaw=0;
+  setPoseSliderDisplay(0,0,0,0,0,0);
+  triggerIK();
+});
+
+document.getElementById('reset-act').addEventListener('click',()=>{
+  const mid=(S.lmin+S.lmax)/2;
+  S.actLen=[mid,mid,mid,mid,mid,mid];
+  setActSliderDisplay(S.actLen);
+  triggerFK();
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RESIZE OBSERVER
+// ═══════════════════════════════════════════════════════════════════════════════
+new ResizeObserver(()=>{
+  const res=runIK(S.px,S.py,S.pz,S.roll,S.pitch,S.yaw);
+  redraw(res);
+}).observe(document.getElementById('cvs'));
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════════════════
+buildGeomSliders();
+buildPoseSliders();
+buildActSliders();
+buildActCards();
+buildDofStats();
+const mid=(S.lmin+S.lmax)/2;
+S.actLen=[mid,mid,mid,mid,mid,mid];
+triggerIK();
+</script>
+</body>
+</html>
